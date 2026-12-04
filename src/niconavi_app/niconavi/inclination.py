@@ -6,7 +6,7 @@ from niconavi_app.niconavi.type import ComputationResult
 from niconavi_app.niconavi.image.type import RGBPicture
 from niconavi_app.niconavi.image.tools import extract_h_map
 from niconavi_app.niconavi.optics.uniaxial_plate import calc_color_chart
-from niconavi_app.niconavi.retardation_normalization import (
+from niconavi_app.niconavi.optics.tools import (
     make_angle_retardation_estimation_function,
 )
 from niconavi_app.niconavi.tools.type import (

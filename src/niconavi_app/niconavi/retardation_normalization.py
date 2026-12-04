@@ -12,13 +12,6 @@ from niconavi_app.niconavi.image.type import Color, D1RGB_Array, RGBPicture
 import scipy.signal
 
 from typing import cast, Literal, Callable, Optional, TypedDict
-# Not used in this module any more (tilt_retardation_map was the last caller),
-# but re-exported: inclination.py and others import these names from here.
-from niconavi_app.niconavi.optics.tools import (
-    make_angle_retardation_estimation_function,
-    get_thickness_from_max_retardation,
-    get_max_retardation_from_thickness,
-)
 from matplotlib.pyplot import Figure, Axes, Axes
 from niconavi_app.niconavi.tools.array import pick_element_from_array
 from niconavi_app.niconavi.tools.type import D2FloatArray, D1FloatArray
