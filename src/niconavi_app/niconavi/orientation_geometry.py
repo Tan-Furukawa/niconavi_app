@@ -91,6 +91,20 @@ def tilt_orientation_e_down(
     # coordinate.md display axes: x=W, y=S, z=out of the image. E down means the
     # E side (negative x) moves away from the camera, i.e. a negative rotation
     # around the S axis.
+    #
+    # この顕微鏡での具体的な対応: 実在系は地理の ENU（N = 奥、E = 右）で、
+    # 表示される像はそれを 180° 回したもの（N = 下、W = 右）。したがって
+    # 表示系の x=W は画面右、y=S は画面上、z は画面手前 — 標準的な画面数学系で、
+    # azimuth が画面反時計回り正になるのはこのため。E は画面左になるので、
+    # 「E down」は視野の画面右側が持ち上がることを意味する。
+    # 180° 回転は回転の向きを保つので、反時計回り／時計回りは実在系と表示系で
+    # 一致し、両系の差は 180° のオフセットだけ（コンパス方位 = 270 − 表示系方位）。
+    # 下流に変換処理は無いので、azimuth360 やステレオ投影の傾斜方向は表示系のまま。
+    #
+    # 下の符号は傾斜画像自体からは検証できない
+    # （theta_side_estimation.compute_theta_side_fields の注を参照）。
+    # 検証は外部で行われており、ebsd_adjustment_v3 の EBSD 実測方位との
+    # 一致によって裏付けられている。
     angle = np.deg2rad(-tilt_deg)
     cos_angle = np.cos(angle)
     sin_angle = np.sin(angle)

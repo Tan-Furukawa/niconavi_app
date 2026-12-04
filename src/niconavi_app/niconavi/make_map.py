@@ -281,6 +281,10 @@ def make_extinction_angle_map(
     H, W, n_angles = t_gray_pics.shape
 
     # angles が全画素共通なので、最初にエラーチェック
+    # 注: ここに渡る angles は run_all.determine_rotation_angle が
+    # used_angles = -angles で正に直したもの（反時計回りの回転量）なので、
+    # この分岐は実際には発火しない二重のガード。回転方向の実際の門番は
+    # determine_rotation_angle の InvalidRotationDirection。
     if angles[-1] < 0:
         raise ValueError(
             "the last element of angle should be larger than 0. This error occurred by putting clockwise image"
@@ -702,7 +706,15 @@ def make_R_maps(
         azimuth = np.zeros_like(extinction_angle)
         p_larger_than_m = p45_R_map >= m45_R_map
 
-        #! azimuthと消光角は逆の座標系！！
+        # azimuth と消光角は逆向きに進む。これは規約の都合ではなく物理的に必然:
+        # ステージを反時計回りに δ 回すと粒の軸は画面上で φ+δ へ動き、消光は
+        # φ+δ ≡ 0 (mod 90) のとき、つまり読み値 δ_ex = −φ (mod 90) で起きる。
+        # よって extinction_angle は方位と逆に進み、ここで const − φ_ex に直すことで
+        # azimuth が「画面反時計回りが正」の普通の方位になる
+        # （表示系 x=W=画面右, y=S=画面上 から測った反時計回り）。
+        # 180 / 90 の 2 分岐は λ 板による 90° 不定性の解決（p45/m45 のどちらが
+        # c 軸を遅相軸に乗せるか）で、上の p_larger_than_m がそれを決めている。
+        # この規約は 0° の色補正フィットと EBSD 照合の両方で検証済み。
         azimuth[p_larger_than_m] = 180 - extinction_angle[p_larger_than_m]
         azimuth[~p_larger_than_m] = 90 - extinction_angle[~p_larger_than_m]
 

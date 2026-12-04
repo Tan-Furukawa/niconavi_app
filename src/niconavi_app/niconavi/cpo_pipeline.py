@@ -35,6 +35,11 @@ from niconavi_app.niconavi.type import ComputationResult
 
 # Match run_diagnostics.py's config block.
 THETA_SIDE_TILT_STAGE = "both"
+# +45° 撮影時のステージ回転角。色を予測するときに方位へ加算する
+# （試料が固定された偏光子に対して回るので、結晶軸と偏光子の相対角が変わる）。
+# ステージを反時計回りに回しており azimuth は画面反時計回りが正なので、符号は正。
+# tilt_registration 側の画像の回し戻しは「内容の回転を打ち消す」別の仕事なので
+# 符号が逆（-45）になる。あちらのコメントも参照。
 P45_STAGE_ROTATION_DEG = 45.0
 LOW_AZIMUTH_HALF_WIDTH_DEG = 30.0
 

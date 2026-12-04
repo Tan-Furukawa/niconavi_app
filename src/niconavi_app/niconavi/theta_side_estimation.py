@@ -93,6 +93,14 @@ def compute_theta_side_fields(
             valid_mask=valid_mask,
         )
 
+    # 注: この比較から傾斜の「符号」は決められない。傾斜方向を反転させると
+    # 下の 2 つの予測はちょうど入れ替わる（gt90 は lt90 を水平面で鏡映したもので、
+    # R_y(a)·mirror(v) = mirror(R_y(-a)·v)、かつ XPL+λ の色はこの鏡映に対して
+    # 不変 — θ と 180−θ は同じ方位で同じリターデーションを与える）。
+    # つまり傾斜符号を誤ると全画素の分岐が一斉に反転する（ステレオ投影が
+    # 水平面で鏡映される）のに、この指標は同じだけ満足してしまう。
+    # 符号は外部で固定するしかなく、ebsd_adjustment_v3 の EBSD 実測方位との
+    # 一致によって検証されている。
     predicted_e_down_lt90 = make_e_down_tilted_reconstructed_image(
         azimuth_deg,
         inclination_deg,

@@ -341,6 +341,24 @@ def focus_stack(
 
 
 def transform_stacked_image(image: RGBPicture, phi: float, theta: float) -> RGBPicture:
+    """傾斜撮影の短縮（foreshortening）を戻す。theta は
+    orientation_geometry.E_DOWN_TILT_DEG（唯一の傾斜角の基準）、phi は
+    focus_stack が返す登り方位。
+
+    注（意図的な近似、2026-12-04 に現状維持を決定）:
+    本来必要な変換は「登り方位 φ の方向にだけ 1/cosθ 倍に伸ばす」
+    A = I + ε·u·uᵀ（u = (cosφ, sinφ)、ε = 1/cosθ − 1）で、非対角の剪断項
+    ε·sinφ·cosφ が「どの向きに伸ばすか」を担っている。下の実装は cos_gamma = 0
+    と潰しているため mat = diag(t1, t2) になり、x 軸と y 軸を独立に伸ばすだけで
+    剪断項が落ちている（φ が軸に乗っているときだけ厳密に一致し、斜め 45° では
+    向きを持たない等方拡大に退化する）。
+    θ = 4° では ε ≈ 0.0024 なので、落ちている項による位置誤差は半径 500 px で
+    最大約 0.6 px、短縮補正そのものも最大 1.2 px しかなく、tilt_registration の
+    fine step の許容（±12 px / ±3%）より十分小さいため実害がない。
+    剪断項を復活させるなら、先に φ の符号規約を確定させる必要がある:
+    配列座標は y が下向きなので arctan2(b, a) は画面時計回りが正で、azimuth
+    （画面反時計回りが正）とは逆向き。
+    """
     # 写真上で、薄片の登る方向が下のようについているとする。
     # このとき、x軸とのなす角度は 180+focus_stack(im_tilt, theta)[1]になる。(符号注意)
 

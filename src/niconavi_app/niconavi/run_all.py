@@ -482,6 +482,14 @@ def determine_rotation_angle(
         # plt.show()
         # plt.plot(angles)
         # plt.show()
+        # fitting_by_rotation が返す生の angles は「各フレームを 1 枚目に戻す角度」の
+        # 累積（find_rotation_and_overlay は img2 を回して img1 に合わせる角度を返す）。
+        # OpenCV は正 = 画面上で反時計回りなので、像が反時計回りに回る動画では
+        # 「戻す角度」は負、つまり angles[-1] < 0 になる。本アプリは反時計回り撮影のみを
+        # 受け付け（正なら InvalidRotationDirection）、used_angles = -angles で
+        # 「反時計回りの回転量（正）」に直してから下流へ渡す。
+        # 以降 params.angles は常に正（make_map の angles[-1] < 0 チェックが
+        # 発火しないのはこのため）。
         if angles[-1] > 0:
             direction = "clockwise"
             used_angles = angles

@@ -369,6 +369,14 @@ def estimate_tilt_image_result_poc(params: ComputationResult) -> ComputationResu
             stage_name="stage +45 deg",
             center=center,
             shape=shape,
+            # 空間の帳尻合わせだけで、負号はこれで正しい: ステージを反時計回りに
+            # +45° 回して撮っているので、45° 画像の内容は画面上で反時計回りに
+            # 45° 回って写っている。それを戻すのは時計回り 45°、つまり OpenCV の
+            # 負角。光学予測側が方位に足す +45
+            # （cpo_pipeline.P45_STAGE_ROTATION_DEG、試料が固定偏光子に対して
+            # 回ることを表す）とは役割が違うので、符号が逆なのは期待どおりで
+            # バグではない。実写（45° 像が 0° の視野に乗る）と EBSD 照合の
+            # 両方で確認済み。
             rotation=-P45_STAGE_ROTATION_DEG,
         )
 
