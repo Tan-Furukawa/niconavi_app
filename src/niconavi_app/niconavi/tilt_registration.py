@@ -37,6 +37,7 @@ from niconavi_app.niconavi.image.image import (
     resize_img,
     rotate_array,
 )
+from niconavi_app.niconavi.cpo_pipeline import P45_STAGE_ROTATION_DEG
 from niconavi_app.niconavi.orientation_geometry import E_DOWN_TILT_DEG
 from niconavi_app.niconavi.image.type import RGBPicture
 from niconavi_app.niconavi.tilt_image import (
@@ -336,9 +337,8 @@ def estimate_tilted_image_poc(
 
 def estimate_tilt_image_result_poc(params: ComputationResult) -> ComputationResult:
     """Drop-in counterpart of run_all.estimate_tilt_image_result: builds
-    tilt_image0 (and tilt_image45, rotated back by
-    -angle_between_x_and_thin_section_axis_at_tilt like the original) from the
-    raw frame lists using the POC registration above."""
+    tilt_image0 (and tilt_image45, rotated back by -P45_STAGE_ROTATION_DEG)
+    from the raw frame lists using the POC registration above."""
     info = params.tilt_image_info
     if (
         params.raw_maps is None
@@ -369,7 +369,7 @@ def estimate_tilt_image_result_poc(params: ComputationResult) -> ComputationResu
             stage_name="stage +45 deg",
             center=center,
             shape=shape,
-            rotation=-params.angle_between_x_and_thin_section_axis_at_tilt,
+            rotation=-P45_STAGE_ROTATION_DEG,
         )
 
     return ComputationResult(

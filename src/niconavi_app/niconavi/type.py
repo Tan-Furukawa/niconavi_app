@@ -431,7 +431,6 @@ class ComputationResult:
         apply_white_balance: bool = False,
         white_balance_gains: Optional[tuple[float, float, float]] = None,
         circ_threshold: float = 0.5,
-        angle_between_x_and_thin_section_axis_at_tilt: float = 45,
         use_raw_in_grain_boundary_detection: bool = False,
         quartz_wedge_normalization: QuartzWedgeNormalization = QuartzWedgeNormalization(),
         resolution_height: Optional[int] = None,
@@ -511,9 +510,6 @@ class ComputationResult:
         self.full_wave_plate_nm = full_wave_plate_nm
         self.apply_white_balance = apply_white_balance
         self.white_balance_gains = white_balance_gains
-        self.angle_between_x_and_thin_section_axis_at_tilt = (
-            angle_between_x_and_thin_section_axis_at_tilt
-        )
         self.use_raw_in_grain_boundary_detection = use_raw_in_grain_boundary_detection
         self.resolution_height = resolution_height
         self.frame_number = frame_number

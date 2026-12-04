@@ -511,7 +511,6 @@ class ComputationResultState:
         self.apply_white_balance: State[bool] = State(False)
         self.white_balance_gains: State[Optional[tuple[float, float, float]]] = State(None)
         self.circ_threshold: State[float] = State(0.5)
-        self.angle_between_x_and_thin_section_axis_at_tilt: State[float] = State(45)
         self.use_raw_in_grain_boundary_detection: State[bool] = State(False)
         self.quartz_wedge_normalization: State[QuartzWedgeNormalization] = State(QuartzWedgeNormalization())
         self.resolution_height: State[Optional[int]] = State(None)
