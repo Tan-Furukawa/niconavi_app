@@ -50,29 +50,6 @@ class ColorChartInfo(TypedDict):
     color_chart: RGBPicture
 
 
-class TheoriticalImage(TypedDict):
-    max_R_color: RGBPicture
-    color_0: RGBPicture
-    color_22_5: RGBPicture
-    color_45: RGBPicture
-    color_67_5: RGBPicture
-    R: D2FloatArray
-    R_minus: D2FloatArray
-    R_plus: D2FloatArray
-    tilted_d0: RGBPicture
-    tilted_d45: RGBPicture
-    tilted_minus_d0: RGBPicture
-    tilted_minus_d45: RGBPicture
-
-
-class TiltDirectionEstimationResult(TypedDict):
-    R_im0: D2FloatArray
-    R_im0_tilt: D2FloatArray
-    become_red_by_tilt: D2BoolArray
-    R_im45: Optional[D2FloatArray]
-    R_im45_tilt: Optional[D2FloatArray]
-
-
 class RawMaps(TypedDict):  # make_AcceptedLiteral
     degree_0: RGBPicture
     degree_22_5: RGBPicture
@@ -94,7 +71,6 @@ class RawMaps(TypedDict):  # make_AcceptedLiteral
     max_retardation_map: Optional[D2FloatArray]
     p45_R_map: Optional[D2FloatArray]
     m45_R_map: Optional[D2FloatArray]
-    theoritical_image: Optional[TheoriticalImage]
     inclination: Optional[D2FloatArray]
     inclination_0_to_180: Optional[D2FloatArray]
     azimuth360: Optional[D2FloatArray]
@@ -102,7 +78,6 @@ class RawMaps(TypedDict):  # make_AcceptedLiteral
     # XPL+lambda color maps, selecting the frame the azimuth convention treats
     # as "c-axis on the lambda slow axis". None when p45/m45 maps are absent.
     add_image: Optional[RGBPicture]
-    # tilt_direction_estimation_result: Optional[TiltDirectionEstimationResult]
 
 
 class CIPMapInfo(TypedDict):
@@ -329,7 +304,6 @@ class TiltImageResult(TypedDict):
     focused_tilted_image: RGBPicture
     focused_index: D2IntArray
     image_mask: D2BoolArray
-    azimuth_thin_section: float
     # Signed RGB color change from tilting: original(tilt) - original(before
     # tilt), gray-centered for display (clip((after/255 - before/255)*3 + 0.5,
     # 0, 1) * 255). Absent on results built before this field existed.
@@ -342,7 +316,6 @@ class TiltImageInfo:
     def __init__(
         self,
         estimate_inclination_by: Literal["thickness", "max R"] = "max R",
-        theta_thin_section: float = 10.0,
         frame_num: int = 20,
         image0_path: Optional[str] = None,
         tilt_image0_path: Optional[str] = None,
@@ -356,7 +329,6 @@ class TiltImageInfo:
         tilt_image45: Optional[TiltImageResult] = None,
     ) -> None:
         self.estimate_inclination_by = estimate_inclination_by
-        self.theta_thin_section = theta_thin_section
         self.frame_num = frame_num
         self.image0_path = image0_path
         self.tilt_image0_path = tilt_image0_path
@@ -389,14 +361,12 @@ class OpticalParameters:
         self,
         no: float = 1.544,
         ne: float = 1.553,
-        tilt_deg: float = 4.0,
         max_R: Optional[float] = None,
         thickness: float = 0.03,
         xpl_retardation_color_chart_used: Optional[RGBPicture] = None,
     ) -> None:
         self.no = no
         self.ne = ne
-        self.tilt_deg = tilt_deg
         self.max_R = max_R
         self.thickness = thickness
         self.xpl_retardation_color_chart_used = xpl_retardation_color_chart_used
@@ -461,7 +431,6 @@ class ComputationResult:
         apply_white_balance: bool = False,
         white_balance_gains: Optional[tuple[float, float, float]] = None,
         circ_threshold: float = 0.5,
-        angle_between_x_and_thin_section_axis_at_tilt: float = 45,
         use_raw_in_grain_boundary_detection: bool = False,
         quartz_wedge_normalization: QuartzWedgeNormalization = QuartzWedgeNormalization(),
         resolution_height: Optional[int] = None,
@@ -541,9 +510,6 @@ class ComputationResult:
         self.full_wave_plate_nm = full_wave_plate_nm
         self.apply_white_balance = apply_white_balance
         self.white_balance_gains = white_balance_gains
-        self.angle_between_x_and_thin_section_axis_at_tilt = (
-            angle_between_x_and_thin_section_axis_at_tilt
-        )
         self.use_raw_in_grain_boundary_detection = use_raw_in_grain_boundary_detection
         self.resolution_height = resolution_height
         self.frame_number = frame_number

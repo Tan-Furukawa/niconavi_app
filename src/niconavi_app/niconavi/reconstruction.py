@@ -144,6 +144,11 @@ def make_e_down_tilted_reconstructed_image(
         branch_inclination = 180.0 - np.asarray(inclination_deg, dtype=np.float64)
     else:
         raise ValueError(f"Unknown theta_side: {theta_side!r}")
+    # 先に試料系で傾け、そのあとで（下の色引きのところで）方位にステージ回転を
+    # 足す。この順序は近似ではなく厳密に正しい: tilt 台はステージ上に固定されて
+    # いるので傾斜軸も試料と一緒に回り、
+    # R(R_z(Δ)·a₀, θ)·R_z(Δ) = R_z(Δ)·R(a₀, θ) が成り立つ。
+    # （もし tilt 台が鏡筒側に固定されていたら、順序は逆にしなければならない。）
     tilted_azimuth, tilted_inclination = tilt_orientation_e_down(
         branch_azimuth,
         branch_inclination,

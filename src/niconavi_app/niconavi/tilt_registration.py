@@ -13,9 +13,9 @@ written against these niconavi modules.
 
 Registration per pair:
 1. Focus-stack the reference frames and the tilt frames (focus_stack).
-2. Undo the ~STAGE_TILT_DEG stage-tilt foreshortening of the tilt capture
-   (transform_stacked_image, along the sample-ascent direction phi from
-   focus_stack's RANSAC plane fit).
+2. Undo the orientation_geometry.E_DOWN_TILT_DEG stage-tilt foreshortening of
+   the tilt capture (transform_stacked_image, along the sample-ascent
+   direction phi from focus_stack's RANSAC plane fit).
 3. Coarse: phase-only correlation (POC), computed by hand (FFT ->
    normalized cross-power spectrum -> IFFT) so the peak search can be
    restricted to |dx| <= W/3, |dy| <= H/3.
@@ -37,6 +37,8 @@ from niconavi_app.niconavi.image.image import (
     resize_img,
     rotate_array,
 )
+from niconavi_app.niconavi.cpo_pipeline import P45_STAGE_ROTATION_DEG
+from niconavi_app.niconavi.orientation_geometry import E_DOWN_TILT_DEG
 from niconavi_app.niconavi.image.type import RGBPicture
 from niconavi_app.niconavi.tilt_image import (
     crop_center,
@@ -52,12 +54,14 @@ from niconavi_app.niconavi.type import (
 )
 
 # ============================================================================
-# Physical stage tilt of the tilted capture; its cos(theta) foreshortening
-# along the sample-ascent direction is undone before registration. The exact
-# value is not critical: the fine aspect-ratio step absorbs the residual.
-# (tilt_image_info.theta_thin_section stays 10 deg for the downstream color-
-# chart tilt judgment; this constant only drives the registration.)
-STAGE_TILT_DEG = 7.0
+# The physical stage tilt is orientation_geometry.E_DOWN_TILT_DEG, the single
+# source of truth: its cos(theta) foreshortening along the sample-ascent
+# direction is undone here before registration, and the same angle drives the
+# optical colour prediction the branch decision compares against. There used
+# to be a separate STAGE_TILT_DEG = 7 deg here, so the geometry and the optics
+# described two different tilts; the difference went straight into the branch
+# decision, which is a cosine similarity between the observed and the
+# predicted colour change.
 
 # Coarse POC peak search window: the captures are assumed to overlap within
 # about a third of the frame in each direction.
@@ -163,10 +167,10 @@ def register_tilt_pair(
     tilt_frames: list[np.ndarray],
     *,
     stage_name: str = "",
-    stage_tilt_deg: float = STAGE_TILT_DEG,
+    stage_tilt_deg: float = E_DOWN_TILT_DEG,
 ) -> TiltPairRegistration:
-    ref_stacked, _, _, _ = focus_stack(ref_frames)
-    tilt_stacked, focused_index, ascent_phi, _ = focus_stack(tilt_frames)
+    ref_stacked, _, _ = focus_stack(ref_frames)
+    tilt_stacked, focused_index, ascent_phi = focus_stack(tilt_frames)
 
     # Undo the stage-tilt foreshortening (same warp for the mask, so the
     # untouched-canvas pixels can be excluded from every later metric).
@@ -325,7 +329,6 @@ def estimate_tilted_image_poc(
         focused_tilted_image=focused_tilted_image,
         focused_index=resized_index,
         image_mask=(resized_mask > 127),
-        azimuth_thin_section=registration.ascent_phi,
         color_change=make_tilt_color_change_image(
             before=original_image, after=focused_tilted_image
         ),
@@ -334,9 +337,8 @@ def estimate_tilted_image_poc(
 
 def estimate_tilt_image_result_poc(params: ComputationResult) -> ComputationResult:
     """Drop-in counterpart of run_all.estimate_tilt_image_result: builds
-    tilt_image0 (and tilt_image45, rotated back by
-    -angle_between_x_and_thin_section_axis_at_tilt like the original) from the
-    raw frame lists using the POC registration above."""
+    tilt_image0 (and tilt_image45, rotated back by -P45_STAGE_ROTATION_DEG)
+    from the raw frame lists using the POC registration above."""
     info = params.tilt_image_info
     if (
         params.raw_maps is None
@@ -367,7 +369,15 @@ def estimate_tilt_image_result_poc(params: ComputationResult) -> ComputationResu
             stage_name="stage +45 deg",
             center=center,
             shape=shape,
-            rotation=-params.angle_between_x_and_thin_section_axis_at_tilt,
+            # 空間の帳尻合わせだけで、負号はこれで正しい: ステージを反時計回りに
+            # +45° 回して撮っているので、45° 画像の内容は画面上で反時計回りに
+            # 45° 回って写っている。それを戻すのは時計回り 45°、つまり OpenCV の
+            # 負角。光学予測側が方位に足す +45
+            # （cpo_pipeline.P45_STAGE_ROTATION_DEG、試料が固定偏光子に対して
+            # 回ることを表す）とは役割が違うので、符号が逆なのは期待どおりで
+            # バグではない。実写（45° 像が 0° の視野に乗る）と EBSD 照合の
+            # 両方で確認済み。
+            rotation=-P45_STAGE_ROTATION_DEG,
         )
 
     return ComputationResult(

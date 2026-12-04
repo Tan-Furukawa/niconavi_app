@@ -1,13 +1,9 @@
 # %%
-import matplotlib.pyplot as plt
-from typing import cast, Callable, Optional, TypeVar, TypedDict
+from typing import cast, Optional, TypeVar, TypedDict
 from niconavi_app.app_config import ENABLE_TILT_REF_MEDIAN_CORRECTION
 from niconavi_app.niconavi.image.image import (
-    rotate_array,
     resize_img,
-    resize_image_list,
     median_filter,
-    resize_array,
 )
 from niconavi_app.niconavi.image.type import RGBPicture, MonoColorPicture
 from niconavi_app.niconavi.retardation_normalization import (
@@ -20,7 +16,7 @@ from niconavi_app.niconavi.tools.type import (
     D2BoolArray,
     D3FloatArray,
 )
-from niconavi_app.niconavi.type import ComputationResult, TiltImageResult, OpticalParameters, RawMaps
+from niconavi_app.niconavi.type import TiltImageResult
 from niconavi_app.niconavi.optics.uniaxial_plate import (
     get_retardation_color_chart,
     get_spectral_distribution,
@@ -30,9 +26,6 @@ from niconavi_app.niconavi.optics.uniaxial_plate import (
 )
 from niconavi_app.niconavi.optics.optical_system import get_full_wave_plus_mineral_retardation_system
 
-from niconavi_app.niconavi.tools.read_data import divide_video_into_n_frame
-
-import pandas as pd
 import numpy as np
 import cv2
 
@@ -84,17 +77,14 @@ def ransac_plane_fitting_2d(
     distance_threshold: float = 5.0,
     min_inlier_ratio: float = 0.5,
     random_state: int = 42,
-) -> tuple[D2FloatArray, float, float]:
+) -> tuple[D2FloatArray, float]:
     """
     scikit-learn を使わずに RANSAC によるロバストな平面フィッティングを行う。
     入力画像の (x, y) 座標と画素値 z について、
     z = a*x + b*y + c の形の平面を推定する。
 
-    さらに、推定された平面を「最も急に登る方向」のベクトルについて、
-    - その x–y 平面への射影が x 軸となす角 (ラジアン)
-    - そのベクトルが x–y 平面となす角 (ラジアン)
-
-    を計算し、まとめて返す。
+    さらに、推定された平面を「最も急に登る方向」のベクトルの
+    x–y 平面への射影が x 軸となす角 (ラジアン) を計算して併せて返す。
 
     Parameters
     ----------
@@ -116,8 +106,12 @@ def ransac_plane_fitting_2d(
         フィッティングされた平面 z を 2次元配列にしたもの (浮動小数)
     angle_with_x_axis : float
         「平面を最も登る方向」ベクトルの x–y 平面への射影が x 軸となす角 (ラジアン, arctan2)
-    angle_with_xy_plane : float
-        「平面を最も登る方向」ベクトルが x–y 平面となす角 (ラジアン)
+
+    注: 以前はここで「登り角」arctan(sqrt(a^2+b^2)) も返していたが撤去した。
+    a, b は「200 px に縮小した index 画像上の 1 px あたりのフレーム番号」の
+    勾配なので、この値は物理的な傾斜角ではなく、z ステップ幅・画素寸法・
+    縮小率に依存する次元の合わない量で、呼び出し側は全て捨てていた。
+    傾斜角は orientation_geometry.E_DOWN_TILT_DEG が唯一の基準。
     """
 
     # np.random.choice(..., replace=False) を使う旧実装はプールサイズ全体の
@@ -205,16 +199,7 @@ def ransac_plane_fitting_2d(
     #   → x軸となす角 = atan2(b, a)
     angle_with_x_axis = np.arctan2(b, a)
 
-    #   ベクトルが x–y 平面となす角 = arctan( z成分 / xy成分 )
-    #   ただし z成分 = a^2 + b^2,  xy成分 = sqrt(a^2 + b^2)
-    #   → = arctan( sqrt(a^2 + b^2) )
-    xy_magnitude = np.sqrt(a**2 + b**2)
-    z_component = a**2 + b**2
-    angle_with_xy_plane = (
-        np.arctan(z_component / xy_magnitude) if xy_magnitude != 0 else 0.0
-    )
-
-    return fitted_image, angle_with_x_axis, angle_with_xy_plane
+    return fitted_image, angle_with_x_axis
 
 
 def display_indexed_image(
@@ -307,7 +292,7 @@ def linear_transform_image(
 def focus_stack(
     img_list: list[RGBPicture],
     index_denoise_ksize: int = 5,
-) -> tuple[RGBPicture, D2IntArray, float, float]:
+) -> tuple[RGBPicture, D2IntArray, float]:
 
     div_n = len(img_list)
     if len(img_list) > 255:
@@ -316,7 +301,7 @@ def focus_stack(
     sharpness_stack = compute_sharpness_stack(img_list)
     index_mat = cast(D2IntArray, np.argmax(sharpness_stack, axis=0).astype(np.uint8))
 
-    # 傾いた焦点面の向き(azimuth/tilt角)を推定するためだけにRANSACで
+    # 傾いた焦点面の登り方位を推定するためだけにRANSACで
     # ロバストな平面をフィットする。試料面はテクスチャの少ない領域では
     # per-pixel argmaxがノイズに弱いため、フィット自体は大きくスムージング
     # ＆ダウンサンプルした index_mat で行う。
@@ -324,7 +309,7 @@ def focus_stack(
     _index_mat = median_filter(_index_mat, 21)
     _index_mat = resize_img(_index_mat, 200)
 
-    _, angle_with_x, angle_with_xy = ransac_plane_fitting_2d(
+    _, angle_with_x = ransac_plane_fitting_2d(
         cast(D2FloatArray, _index_mat.astype(np.float64))
     )
 
@@ -345,11 +330,28 @@ def focus_stack(
         cast(RGBPicture, stacked_img),
         index,
         angle_with_x,
-        angle_with_xy,
     )
 
 
 def transform_stacked_image(image: RGBPicture, phi: float, theta: float) -> RGBPicture:
+    """傾斜撮影の短縮（foreshortening）を戻す。theta は
+    orientation_geometry.E_DOWN_TILT_DEG（唯一の傾斜角の基準）、phi は
+    focus_stack が返す登り方位。
+
+    注（意図的な近似、2026-12-04 に現状維持を決定）:
+    本来必要な変換は「登り方位 φ の方向にだけ 1/cosθ 倍に伸ばす」
+    A = I + ε·u·uᵀ（u = (cosφ, sinφ)、ε = 1/cosθ − 1）で、非対角の剪断項
+    ε·sinφ·cosφ が「どの向きに伸ばすか」を担っている。下の実装は cos_gamma = 0
+    と潰しているため mat = diag(t1, t2) になり、x 軸と y 軸を独立に伸ばすだけで
+    剪断項が落ちている（φ が軸に乗っているときだけ厳密に一致し、斜め 45° では
+    向きを持たない等方拡大に退化する）。
+    θ = 4° では ε ≈ 0.0024 なので、落ちている項による位置誤差は半径 500 px で
+    最大約 0.6 px、短縮補正そのものも最大 1.2 px しかなく、tilt_registration の
+    fine step の許容（±12 px / ±3%）より十分小さいため実害がない。
+    剪断項を復活させるなら、先に φ の符号規約を確定させる必要がある:
+    配列座標は y が下向きなので arctan2(b, a) は画面時計回りが正で、azimuth
+    （画面反時計回りが正）とは逆向き。
+    """
     # 写真上で、薄片の登る方向が下のようについているとする。
     # このとき、x軸とのなす角度は 180+focus_stack(im_tilt, theta)[1]になる。(符号注意)
 
@@ -396,69 +398,6 @@ def transform_stacked_image(image: RGBPicture, phi: float, theta: float) -> RGBP
     return t_image
 
 
-def align_image_by_phase_correlation(
-    img1: RGBPicture, img2: RGBPicture
-) -> tuple[tuple[float, float], RGBPicture]:
-    """
-    img1 とほぼ平行移動差のみの img2 が与えられたとき、
-    phaseCorrelateを用いて img2 を平行移動し、img1に位置合わせする。
-
-    Parameters:
-    -----------
-    img1 : np.ndarray
-        基準となる画像 (グレースケール or カラー)
-    img2 : np.ndarray
-        平行移動されている画像 (グレースケール or カラー)
-
-    Returns:
-    --------
-    shift : (dx, dy)
-        img2 を (dx, dy) だけ移動した時に、img1 と重なるような推定平行移動量
-    aligned_img2 : np.ndarray
-        shift 量を img2 に適用してアラインした結果画像
-    """
-
-    # 1. グレースケール化 (phaseCorrelateは1ch画像が前提)
-    if img1.ndim == 3:
-        gray1 = cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY)
-    else:
-        gray1 = img1
-
-    if img2.ndim == 3:
-        gray2 = cv2.cvtColor(img2, cv2.COLOR_BGR2GRAY)
-    else:
-        gray2 = img2
-
-    # 2. float32型に変換
-    f1 = np.float32(gray1)
-    f2 = np.float32(gray2)
-
-    # 3. 位相相関を用いて平行移動量 (dx, dy) を推定
-    #    phaseCorrelate(ref, target) は
-    #    「target をどれだけずらせば ref と重なるか」の (dx, dy) を返す。
-    #    窓関数(Hanning窓)を与えずに呼ぶと、画像端(warpAffineによる黒縁など)の
-    #    不連続がFFTに漏れ込み、粒子模様のような周期的テクスチャがあると
-    #    間違ったピークに位置合わせしてしまうことがある(実際、あるサンプルの
-    #    0°タイルト画像で、窓なしだと応答値0.01程度の誤ったシフトを返し、
-    #    結晶が水平画像に対して右にずれる不具合が発生した。Hanning窓を渡すと
-    #    応答値が0.75程度まで上がり、正しいシフトを検出できることを確認済み)。
-    win = cv2.createHanningWindow((f1.shape[1], f1.shape[0]), cv2.CV_32F)
-    (dx, dy), _ = cv2.phaseCorrelate(f1, f2, win)  # type: ignore
-
-    # 4. 平行移動量 (dx, dy) を用いて、img2 をアフィン変換 (warpAffine) で平行移動
-    #    M は以下の通り:
-    #       [1, 0, dx]
-    #       [0, 1, dy]
-    #    となる2x3行列。
-    M = np.float32([[1, 0, -dx], [0, 1, -dy]])  # type: ignore
-
-    # 画像サイズ (width, height) は (列数, 行数) の順で与える
-    h, w = img2.shape[:2]
-    aligned_img2 = cv2.warpAffine(img2, M, (w, h), flags=cv2.INTER_LINEAR)  # type: ignore
-
-    return (dx, dy), aligned_img2
-
-
 def compare_images(im0: RGBPicture, im1: RGBPicture) -> tuple[RGBPicture, D2IntArray]:
     """
     2枚の画像 im0, im1 を比較し、各ピクセルごとに
@@ -503,31 +442,6 @@ def compare_images(im0: RGBPicture, im1: RGBPicture) -> tuple[RGBPicture, D2IntA
         high_color = np.where(mask, im0, im1)
 
     return cast(RGBPicture, high_color), cast(D2IntArray, high_index)
-
-
-def get_modified_image_from_tilt_image(
-    horizontal_img: RGBPicture,
-    tilt_img_list: list[RGBPicture],
-    theta: float,
-) -> tuple[RGBPicture, D2IntArray, D2BoolArray, float]:
-
-    # print(horizontal_img_list.shape)
-    # print(tilt_img_list[0].shape)
-    im_stacked, im_index, phi, theta0 = focus_stack(tilt_img_list)
-    mask = np.ones_like(im_stacked)
-
-    t_im_stacked = transform_stacked_image(im_stacked, phi, theta)
-
-    (dx, dy), estimated_original = align_image_by_phase_correlation(
-        horizontal_img, t_im_stacked
-    )
-
-    M = np.float32([[1, 0, -dx], [0, 1, -dy]])  # type: ignore
-    t_mask = transform_stacked_image(mask, phi, theta)
-    h, w = t_mask.shape[:2]
-    mask_res = cv2.warpAffine(t_mask, M, (w, h), flags=cv2.INTER_LINEAR)  # type: ignore
-
-    return estimated_original, im_index, mask_res[:, :, 0].astype(np.bool_), phi
 
 
 def max_circ_mask_image(img: RGBPicture, center: tuple[int, int]) -> D2BoolArray:
@@ -615,84 +529,6 @@ def crop_center(img: K, center_index: tuple[int, int], shape: tuple[int, int]) -
     cropped[out_y0:out_y1, out_x0:out_x1] = img[in_y0:in_y1, in_x0:in_x1]
 
     return cast(K, cropped)
-
-
-def estimate_tilted_image(
-    im: list[RGBPicture],
-    im_tilt: list[RGBPicture],
-    # color_chart: RGBPicture,
-    # retardation: D1FloatArray,
-    theta: float,
-    center: Optional[tuple[int, int]] = None,
-    shape: Optional[tuple[int, int]] = None,
-    rotation: Optional[float] = None,
-) -> TiltImageResult:
-    div_n = len(im_tilt)
-    w_original = im_tilt[0].shape[1]
-    h_original = im_tilt[0].shape[0]
-
-    N = 1000
-    rim = resize_array(im[0], N)
-
-    mod_tilt_img, focused_index, mask, azimuth_thin_section = (
-        get_modified_image_from_tilt_image(
-            rim, list(map(lambda x: resize_img(x, N), im_tilt)), theta
-        )
-    )
-
-    mod_tilt_img = normalize_by_gray_scale(rim, mod_tilt_img, mask)
-
-    if rotation is not None and center is not None:
-        mod_tilt_img = rotate_array(mod_tilt_img, rotation, center)
-        rim = rotate_array(rim, rotation, center)
-        mask = rotate_array(mask, rotation, center)
-        focused_index = rotate_array(focused_index, rotation, center)
-
-        # plt.imshow(mask)
-        # plt.show()
-
-        # plt.imshow(focused_index)
-        # plt.show()
-
-    # if 画像の形状を特定の形に強制するとき
-    if center is not None and shape is not None:
-        mod_tilt_img = crop_center(mod_tilt_img, center, shape)
-        rim = crop_center(rim, center, shape)
-        focused_index = crop_center(focused_index, center, shape)
-        mask = crop_center(mask, center, shape)
-        h_original, w_original = mod_tilt_img.shape[:2]
-
-    # horizontal, _, _ = make_retardation_color_map(
-    #     rim, color_chart, retardation, block_size=100
-    # )
-
-    # tilt, _, _ = make_retardation_color_map(
-    #     mod_tilt_img, color_chart, retardation, block_size=100
-    # )
-
-    r_focused_index = resize_array(focused_index, w_original, h_original)
-
-    r_mask = resize_array(mask, w_original, h_original)
-
-    # r_original_retardation = resize_array(horizontal, w_original, h_original)
-
-    # tilted_retardation = resize_array(tilt, w_original, h_original)
-
-    original_image = resize_img(rim, w_original, h_original)
-    focused_tilted_image = resize_img(mod_tilt_img, w_original, h_original)
-
-    return TiltImageResult(
-        original_image=original_image,
-        focused_tilted_image=focused_tilted_image,
-        focused_index=r_focused_index,
-        image_mask=(r_mask == 1),
-        azimuth_thin_section=azimuth_thin_section,
-        color_change=make_tilt_color_change_image(
-            before=original_image, after=focused_tilted_image
-        ),
-        # original_retardation=r_original_retardation,
-        # tilted_retardation=tilted_retardation,
-    )
 
 
 def make_tilt_color_change_image(
@@ -980,119 +816,3 @@ def make_judgment_from_TiltImageResult(
 #     return D2BoolArray(res), res_at_0, res_at_45, color_charts, im_result0, im_result45
 
 
-if __name__ == "__main__":
-
-    # r: ComputationResult = pd.read_pickle("../test/data/output/yamagami_cross.avi.pkl")
-    r: ComputationResult = pd.read_pickle(
-        # "../test/data/output/tetori_4k_xpl_pol_til.pkl_classified.pkl"
-        "../test/data/output/tetori_4k_xpl_pol_til10.pkl_classified.pkl"
-    )
-
-    # color_chart = make_uniaxial_color_chart(
-    #     lambda w, h: get_spectral_distribution(
-    #         get_full_wave_plus_mineral_retardation_system(R=h, azimuth=w, alpha=alpha)
-    #     )["rgb"],
-    #     thickness=thickness,
-    #     num_inc=num_inc,
-    #     num_azimuth=num_azimuth,
-    #     max_azimuth=180,
-    # )
-
-    thickness: float = 0.05
-    width = 1000
-
-    im0 = r.tilt_image_info.image0_raw
-    im45 = r.tilt_image_info.image45_raw
-    im_tilt0 = r.tilt_image_info.tilt_image0_raw
-    im_tilt45 = r.tilt_image_info.tilt_image45_raw
-    theta_deg = np.degrees(np.arctan(7.5 / 48))
-
-    theta = np.radians(theta_deg)
-    thickness = 0.05
-
-    ex_angle = r.raw_maps["extinction_angle"]
-    center = (r.center_int_x, r.center_int_y)
-    shape = (ex_angle.shape[0], ex_angle.shape[1])
-
-    im_result0 = estimate_tilted_image(
-        im0,
-        im_tilt0,
-        theta,
-        center=center,
-        shape=shape,
-    )
-
-    im_result45 = estimate_tilted_image(
-        im45,
-        im_tilt45,
-        theta,
-        center=center,
-        shape=shape,
-        rotation=-35,
-    )
-
-    # up_down, res0, res45, x, y, z = estimate_tilt_direction(
-    #     r.raw_maps,
-    #     im_result0=im_result0,
-    #     im_result45=im_result45,
-    #     theta_deg=theta,
-    #     alpha=r.color_chart.pol_lambda_alpha,
-    #     thickness=thickness,
-    # )
-    # %%
-
-    plt.imshow(im_result0["focused_index"])
-    plt.show()
-
-    plt.imshow(im_result45["focused_index"])
-    plt.show()
-    # plt.imshow(im_result45["focused_tilted_image"])
-    # plt.imshow(im_result45["focused_tilted_image"])
-
-    # %%
-    azimuth = r.raw_maps["azimuth"]
-    inclination = np.zeros_like(azimuth)
-    inclination[up_down] = -azimuth[up_down]
-    inclination[~up_down] = azimuth[~up_down]
-    plt.imshow(inclination, cmap="hsv")
-    plt.colorbar()
-    plt.show()
-    plt.imshow(azimuth, cmap="hsv")
-    plt.colorbar()
-    plt.show()
-
-    # %%
-    plt.imshow(im_result0["original_image"])
-    plt.show()
-    plt.imshow(im_result0["focused_tilted_image"])
-    plt.show()
-    # %%
-    plt.imshow(im_result45["original_image"])
-    plt.show()
-    plt.imshow(im_result45["focused_tilted_image"])
-    plt.show()
-    # %%
-    plt.imshow(up_down)
-    plt.show()
-    plt.imshow(res0)
-    plt.show()
-    plt.imshow(res45)
-    plt.show()
-
-    plt.imshow(azimuth, cmap="hsv")
-    plt.colorbar()
-    plt.show()
-    # plt.imshow(up_down)
-    # plt.show()
-    alpha = r.color_chart.pol_lambda_alpha
-    # %%
-
-    color_chart = make_uniaxial_color_chart(
-        lambda x, y: get_spectral_distribution(
-            get_full_wave_plus_mineral_retardation_system(R=x, azimuth=y, alpha=alpha)
-        )["rgb"],
-        thickness=thickness,
-        num_inc=20,
-        num_azimuth=50,
-        max_azimuth=180,
-    )
