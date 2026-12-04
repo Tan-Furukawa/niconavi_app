@@ -76,10 +76,6 @@ def test_make_retardation_color_map():
     # TODO: retardation_normalization.py のテストを実装
     assert False, "テストが未実装です"
 
-def test_tilt_retardation_map():
-    # TODO: retardation_normalization.py のテストを実装
-    assert False, "テストが未実装です"
-
 def test_estimate_median_alpha_of_nd_filter():
     # TODO: retardation_normalization.py のテストを実装
     assert False, "テストが未実装です"
@@ -89,14 +85,6 @@ def test_make_R_map():
     assert False, "テストが未実装です"
 
 def test_make_true_R_color_map():
-    # TODO: retardation_normalization.py のテストを実装
-    assert False, "テストが未実装です"
-
-def test_make_plus_deg_angle_map():
-    # TODO: retardation_normalization.py のテストを実装
-    assert False, "テストが未実装です"
-
-def test_make_theoritical_tilt_image():
     # TODO: retardation_normalization.py のテストを実装
     assert False, "テストが未実装です"
 

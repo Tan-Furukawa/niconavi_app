@@ -50,21 +50,6 @@ class ColorChartInfo(TypedDict):
     color_chart: RGBPicture
 
 
-class TheoriticalImage(TypedDict):
-    max_R_color: RGBPicture
-    color_0: RGBPicture
-    color_22_5: RGBPicture
-    color_45: RGBPicture
-    color_67_5: RGBPicture
-    R: D2FloatArray
-    R_minus: D2FloatArray
-    R_plus: D2FloatArray
-    tilted_d0: RGBPicture
-    tilted_d45: RGBPicture
-    tilted_minus_d0: RGBPicture
-    tilted_minus_d45: RGBPicture
-
-
 class TiltDirectionEstimationResult(TypedDict):
     R_im0: D2FloatArray
     R_im0_tilt: D2FloatArray
@@ -94,7 +79,6 @@ class RawMaps(TypedDict):  # make_AcceptedLiteral
     max_retardation_map: Optional[D2FloatArray]
     p45_R_map: Optional[D2FloatArray]
     m45_R_map: Optional[D2FloatArray]
-    theoritical_image: Optional[TheoriticalImage]
     inclination: Optional[D2FloatArray]
     inclination_0_to_180: Optional[D2FloatArray]
     azimuth360: Optional[D2FloatArray]

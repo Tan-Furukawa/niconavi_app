@@ -67,7 +67,6 @@ from niconavi_app.niconavi.retardation_normalization import (
     estimate_median_alpha_of_nd_filter,
     make_R_map,
     make_true_R_color_map,
-    make_theoritical_tilt_image,
 )
 from niconavi_app.niconavi.rorate import fitting_by_rotation
 from niconavi_app.niconavi.tools.array import pick_element_from_array
@@ -1142,55 +1141,6 @@ def make_retardation_color_chart_with_quartz_wedge(
 #     )
 
 
-# def add_theoritical_image(params: ComputationResult) -> ComputationResult:
-#     ne = params.optical_parameters.ne
-#     no = params.optical_parameters.no
-#     max_R = params.optical_parameters.max_R
-#     thickness = params.optical_parameters.thickness
-#     tilt_deg = params.optical_parameters.tilt_deg
-#     alpha = params.optical_parameters.alpha
-#     color_chart_used = params.optical_parameters.xpl_retardation_color_chart_used
-
-#     if (
-#         params.raw_maps is not None
-#         and params.color_chart.xpl_retardation_color_chart is not None
-#         and params.color_chart.xpl_retardation_array is not None
-#         and params.color_chart.xpl_nd_filter_array is not None
-#         and color_chart_used is not None
-#         and alpha is not None
-#     ):
-#         max_R_color_map = params.raw_maps["R_color_map"]
-#         angle_map_0_to_90 = params.raw_maps["extinction_angle"]
-#         R_array = params.color_chart.xpl_retardation_array
-
-#         angles = D1FloatArray(np.linspace(0, np.pi / 2, num=40))
-#         theoritical_image = make_theoritical_tilt_image(
-#             max_R_color_map,
-#             angle_map_0_to_90,
-#             R_array,
-#             angles,
-#             no,
-#             ne,
-#             tilt_deg,
-#             alpha,
-#             color_chart_used,
-#             thickness,
-#             max_R,
-#         )
-
-#         return ComputationResult(
-#             **{
-#                 **params.__dict__,
-#                 "raw_maps": {
-#                     **params.raw_maps,
-#                     "theoritical_image": theoritical_image,
-#                 },
-#             }
-#         )
-#     else:
-#         return params
-
-
 def grain_merge(
     params: ComputationResult,
     progress_callback: Callable[[float | None], None] = lambda p: None,
@@ -1268,14 +1218,12 @@ if __name__ == "__main__":
 
     r: ComputationResult = pd.read_pickle("../test/data/output/tetori_4k.pkl")
     # r = estimate_optical_parameters(r)
-    # r = add_theoritical_image(r)
 
     r.color_chart.xpl_max_retardation = 1000
     r.color_chart.xpl_min_nd_filter = 0.2
 
     r = make_retardation_color_chart(r)
     r = find_image_center(r)
-    # plt.imshow(r.raw_maps["theoritical_image"]["color_0"])
     # %%
 
     grain_detection_parameters = GrainDetectionParameters(

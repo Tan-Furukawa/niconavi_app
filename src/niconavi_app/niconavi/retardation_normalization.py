@@ -1,7 +1,7 @@
 # %%
 import cv2
-from niconavi_app.niconavi.image.tools import apply_color_map, apply_2dcolor_map
-from niconavi_app.niconavi.type import ComputationResult, TheoriticalImage
+from niconavi_app.niconavi.image.tools import apply_color_map
+from niconavi_app.niconavi.type import ComputationResult
 import niconavi_app.niconavi.optics.optical_system as osys
 from niconavi_app.niconavi.statistics.statistics import fitted_by_bspline
 import tqdm
@@ -12,6 +12,8 @@ from niconavi_app.niconavi.image.type import Color, D1RGB_Array, RGBPicture
 import scipy.signal
 
 from typing import cast, Literal, Callable, Optional, TypedDict
+# Not used in this module any more (tilt_retardation_map was the last caller),
+# but re-exported: inclination.py and others import these names from here.
 from niconavi_app.niconavi.optics.tools import (
     make_angle_retardation_estimation_function,
     get_thickness_from_max_retardation,
@@ -792,54 +794,6 @@ def make_retardation_color_map(
     )
 
 
-def tilt_retardation_map(
-    retardation_map: D2FloatArray,
-    deg: float,
-    no: float,
-    ne: float,
-    thickness: Optional[float] = None,
-    max_R: Optional[float] = None,
-) -> D2FloatArray:
-
-    if thickness is not None:
-        if max_R is not None:
-            max_R_used = max_R
-            thickness_used = thickness
-        else:
-            max_R_used = get_max_retardation_from_thickness(thickness, no, ne)
-            thickness_used = thickness
-    else:
-        if max_R is not None:
-            max_R_used = max_R
-            thickness_used = get_thickness_from_max_retardation(max_R)
-        else:
-            raise TypeError(
-                "both thickness is None and max_R is None is not permitted."
-            )
-    theta_to_R, R_to_theta = make_angle_retardation_estimation_function(
-        no=no, ne=ne, thickness=thickness_used
-    )
-
-    res = np.zeros_like(retardation_map)
-    res[retardation_map > max_R_used] = retardation_map[retardation_map > max_R_used]
-
-    res[retardation_map <= max_R_used] = theta_to_R(
-        R_to_theta(retardation_map[retardation_map <= max_R_used]) + np.radians(deg)
-    )
-    plt.imshow(res)
-    plt.show()
-
-    # if deg < 0:
-    # else:
-    #     res[retardation_map > max_R_used] = retardation_map[
-    #         retardation_map > max_R_used
-    #     ]
-    #     res[retardation_map <= max_R_used] = theta_to_R(
-    #         R_to_theta(retardation_map[retardation_map <= max_R_used]) + np.radians(deg)
-    #     )
-    return res
-
-
 def estimate_median_alpha_of_nd_filter(
     max_R_color_map: RGBPicture,
     R_array: D1FloatArray,
@@ -876,149 +830,6 @@ def make_true_R_color_map(
 ) -> RGBPicture:
     true_R_pic = apply_color_map(R_map, R_array, D1RGB_Array(color_chart_1_N_img[0]))
     return true_R_pic
-
-
-def make_plus_deg_angle_map(
-    angle_map: D2FloatArray, degree: float = 45
-) -> D2FloatArray:
-    angle_map_d = np.zeros_like(angle_map)
-    angle_map_d_original = angle_map + np.radians(degree)
-    angle_map_d[angle_map - np.radians(degree) < np.pi / 2] = angle_map_d_original[
-        angle_map - np.radians(degree) < np.pi / 2
-    ]
-    angle_map_d[angle_map + np.radians(degree) > np.pi / 2] = (
-        angle_map_d_original[angle_map + np.radians(degree) > np.pi / 2] - np.pi / 2
-    )
-    return angle_map_d
-
-
-def make_theoritical_tilt_image(
-    max_R_color_map: RGBPicture,
-    angle_map_0_to_90: D2FloatArray,
-    R_array: D1FloatArray,
-    angles: D1FloatArray,
-    no: float,
-    ne: float,
-    tilt_deg: float,
-    alpha: float,
-    color_chart_1_N: RGBPicture,
-    thickness: Optional[float] = None,
-    max_R: Optional[float] = None,
-) -> TheoriticalImage:
-
-    R_map = make_R_map(max_R_color_map, color_chart_1_N, R_array)
-
-    true_R_color_map = make_true_R_color_map(R_map, color_chart_1_N, R_array)
-    angle_map = D2FloatArray(angle_map_0_to_90 / 180 * np.pi)
-
-    R_vs_inclination_chart = calc_color_chart(
-        R_array,
-        angles,
-        lambda x, y: get_spectral_distribution(
-            osys.get_retardation_system_with_nd_filter(R=x, azimuth=y, nd_filter=alpha)
-        )["rgb"],
-    )
-
-    # -----------------------------------------------------
-    # θ = 0
-    # -----------------------------------------------------
-    R_minus = tilt_retardation_map(
-        R_map, -tilt_deg, no, ne, thickness=thickness, max_R=max_R
-    )
-    R_plus = tilt_retardation_map(
-        R_map, +tilt_deg, no, ne, thickness=thickness, max_R=max_R
-    )
-
-    predicted_0_degree = apply_2dcolor_map(
-        R_map,
-        angle_map,  # angle mapをθ=0として使用する
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-    predicted_tilted_minus_0_degree = apply_2dcolor_map(
-        R_minus,
-        angle_map,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    predicted_tilted_0_degree = apply_2dcolor_map(
-        R_plus,
-        angle_map,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    # -----------------------------------------------------
-    # θ = 22.5
-    # -----------------------------------------------------
-    angle_map_22_5 = make_plus_deg_angle_map(angle_map, 22.5)
-    # -----------------------------------------------------
-    # θ = 67.5
-    # -----------------------------------------------------
-    angle_map_67_5 = make_plus_deg_angle_map(angle_map, 67.5)
-    # -----------------------------------------------------
-    # θ = 45
-    # -----------------------------------------------------
-    angle_map_45 = make_plus_deg_angle_map(angle_map, 45)
-
-    predicted_22_5_degree = apply_2dcolor_map(
-        R_map,
-        angle_map_22_5,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    predicted_67_5_degree = apply_2dcolor_map(
-        R_map,
-        angle_map_67_5,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    predicted_45_degree = apply_2dcolor_map(
-        R_map,
-        angle_map_45,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    predicted_tilted_minus_45_degree = apply_2dcolor_map(
-        R_minus,
-        angle_map_45,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    predicted_tilted_45_degree = apply_2dcolor_map(
-        R_plus,
-        angle_map_45,
-        R_array,
-        angles,
-        R_vs_inclination_chart["color_chart"],
-    )
-
-    return TheoriticalImage(
-        max_R_color=true_R_color_map,
-        color_0=predicted_0_degree,
-        color_22_5=predicted_22_5_degree,
-        color_45=predicted_45_degree,
-        color_67_5=predicted_67_5_degree,
-        R=R_map,
-        R_minus=R_minus,
-        R_plus=R_plus,
-        tilted_d0=predicted_tilted_0_degree,
-        tilted_d45=predicted_tilted_45_degree,
-        tilted_minus_d0=predicted_tilted_minus_0_degree,
-        tilted_minus_d45=predicted_tilted_minus_45_degree,
-    )
 
 
 if __name__ == "__main__":
