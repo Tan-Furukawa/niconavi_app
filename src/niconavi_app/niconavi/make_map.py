@@ -523,7 +523,6 @@ def make_color_maps(
             "m45_R_map": None,
             "inclination": None,
             "azimuth360": None,
-            # "tilt_direction_estimation_result": None,
         }
 
     else:
@@ -571,7 +570,6 @@ def make_color_maps(
             "m45_R_map": None,
             "inclination": None,
             "azimuth360": None,
-            # "tilt_direction_estimation_result": None,
         }
 
 

@@ -50,14 +50,6 @@ class ColorChartInfo(TypedDict):
     color_chart: RGBPicture
 
 
-class TiltDirectionEstimationResult(TypedDict):
-    R_im0: D2FloatArray
-    R_im0_tilt: D2FloatArray
-    become_red_by_tilt: D2BoolArray
-    R_im45: Optional[D2FloatArray]
-    R_im45_tilt: Optional[D2FloatArray]
-
-
 class RawMaps(TypedDict):  # make_AcceptedLiteral
     degree_0: RGBPicture
     degree_22_5: RGBPicture
@@ -86,7 +78,6 @@ class RawMaps(TypedDict):  # make_AcceptedLiteral
     # XPL+lambda color maps, selecting the frame the azimuth convention treats
     # as "c-axis on the lambda slow axis". None when p45/m45 maps are absent.
     add_image: Optional[RGBPicture]
-    # tilt_direction_estimation_result: Optional[TiltDirectionEstimationResult]
 
 
 class CIPMapInfo(TypedDict):

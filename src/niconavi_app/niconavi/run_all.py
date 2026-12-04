@@ -10,7 +10,6 @@ from niconavi_app.niconavi.custom_error import (
 from niconavi_app.niconavi.tools.type import is_not_tuple_none
 from niconavi_app.niconavi.tools.grain_plot import detect_boundaries
 from niconavi_app.niconavi.optics.uniaxial_plate import get_retardation_color_chart_with_nd_filter
-from niconavi_app.niconavi.optics.tools import normalize_axes
 from niconavi_app.niconavi.tilt_registration import (
     estimate_tilt_image_result_poc,
 )
@@ -20,8 +19,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from niconavi_app.niconavi.inclination import (
     get_inclination_map,
-    make_R_vs_azimuth_color_chart,
-    convert_tilt_to_tilt_0_to_180,
 )
 from niconavi_app.niconavi.cip import make_CIP_maps
 from niconavi_app.niconavi.find_center import (
@@ -545,6 +542,16 @@ def get_inclination(
     params: ComputationResult,
     progress_callback: Callable[[float | None], None] = lambda p: None,
 ) -> ComputationResult:
+    """リターデーションマップから傾斜角の大きさ θ ∈ [0, 90] を求めて
+    raw_maps["inclination"] に入れる。
+
+    θ の 180° 分岐（θ か 180−θ か）はここでは決めない。分岐の解決は
+    cpo_pipeline（相加画像の θ + 色補正フィット + E-down 傾斜による判定）が
+    一手に担い、write_cpo_orientation_into_raw_maps が inclination /
+    inclination_0_to_180 / azimuth360 をまとめて書く。以前はここにも
+    「傾斜で赤みが増えたか」で分岐する旧経路があり、同じ raw_maps キーを
+    二重に書いていたため、CPO 計算を通したかどうかで結果が変わっていた。
+    """
     no = params.optical_parameters.no
     ne = params.optical_parameters.ne
 
@@ -564,139 +571,33 @@ def get_inclination(
 
     # これ以下の議論はすべてthicknessを基準に行われる
 
-    if params.raw_maps is not None:
-
-        # R_map = params.raw_maps["max_retardation_map"]
-
-        R_color_map = params.raw_maps["R_color_map"]
-        xpl_color_chart = (params.color_chart.xpl_retardation_color_chart,)
-        xpl_R_array = (params.color_chart.xpl_R_array,)
-
-        # ここで再度R_mapを求める
-        R_map, _, _ = make_retardation_color_map(
-            R_color_map, xpl_color_chart[0], xpl_R_array[0], maxR=max_R
-        )
-
-        if R_map is not None:
-            inclination_map = get_inclination_map(
-                R_map, no=no, ne=ne, thickness=thickness
-            )
-        else:
-            Warning("None type of params.raw_maps[max_retardation_map]")
-            return params
-    else:
+    if params.raw_maps is None:
         Warning("None type of params.raw_maps")
         return params
 
-    angle_of_image45 = params.angle_between_x_and_thin_section_axis_at_tilt
-    alpha = params.color_chart.pol_lambda_alpha
+    # ここで再度R_mapを求める
+    R_map, _, _ = make_retardation_color_map(
+        params.raw_maps["R_color_map"],
+        params.color_chart.xpl_retardation_color_chart,
+        params.color_chart.xpl_R_array,
+        maxR=max_R,
+    )
 
-    # --------------------------------------------------------
-    # 消光角のみしかわからないとき
-    # --------------------------------------------------------
-    if not (alpha is not None and params.raw_maps is not None):
-        return ComputationResult(
-            **{
-                **params.__dict__,
-                "raw_maps": {
-                    **params.raw_maps,
-                    "inclination": inclination_map,
-                },
-            }
-        )
+    if R_map is None:
+        Warning("None type of params.raw_maps[max_retardation_map]")
+        return params
 
-    else:
-        ex_angle_map = params.raw_maps["extinction_angle"]
-        azimuth_map = params.raw_maps["azimuth"]
+    inclination_map = get_inclination_map(R_map, no=no, ne=ne, thickness=thickness)
 
-        if azimuth_map is not None and ex_angle_map is not None and R_map is not None:
-            # --------------------------------------------------------
-            # azimuthが判別しているとき
-            # --------------------------------------------------------
-            R_vs_azimuth_color_chart = make_R_vs_azimuth_color_chart(
-                alpha, progress_callback=progress_callback
-            )
-
-            im_result0 = params.tilt_image_info.tilt_image0
-            im_result45 = params.tilt_image_info.tilt_image45
-
-            # print("--------------------------------")
-            # print("--------------------------------")
-            # print(params.tilt_image_info.image0_path)
-            # print("--------------------------------")
-            # print("--------------------------------")
-
-            if im_result0 is not None:
-                # if im_result0 is not None and im_result45 is not None:
-                # --------------------------------------------------------
-                # 傾斜動画が入力されているとき
-                # --------------------------------------------------------
-                # if im_result45 is not None:  # 45°傾斜画像入力されているとき
-                #     tilt_direction = estimate_tilt_direction(
-                #         im_result0,
-                #         R_vs_azimuth_color_chart,
-                #         azimuth_map,
-                #         ex_angle_map,
-                #         im_result45,
-                #         angle_of_image45,
-                #     )
-                # else:  # 45°傾斜画像の入力なし
-                #     tilt_direction = estimate_tilt_direction(
-                #         im_result0,
-                #         R_vs_azimuth_color_chart,
-                #         azimuth_map,
-                #         ex_angle_map,
-                #         im_result45=None,
-                #         angle_of_image45=None,
-                #     )
-
-                inclination_0_to_180 = convert_tilt_to_tilt_0_to_180(
-                    params,
-                    thickness,
-                    # im_result0["azimuth_thin_section"],
-                    # azimuth_map,
-                    # inclination_map,
-                    # median_kernel_size=9,
-                    # tilt_direction["become_red_by_tilt"],
-                )
-
-                n_inclination, n_azimuth = normalize_axes(
-                    inclination_0_to_180, azimuth_map
-                )
-
-                return ComputationResult(
-                    **{
-                        **params.__dict__,
-                        "raw_maps": {
-                            **params.raw_maps,
-                            "inclination": n_inclination,
-                            "inclination_0_to_180": inclination_0_to_180,
-                            "azimuth360": n_azimuth,
-                            # "tilt_direction_estimation_result": tilt_direction,
-                        },
-                    }
-                )
-
-            else:
-                return ComputationResult(
-                    **{
-                        **params.__dict__,
-                        "raw_maps": {
-                            **params.raw_maps,
-                            "inclination": inclination_map,
-                        },
-                    }
-                )
-        else:
-            return ComputationResult(
-                **{
-                    **params.__dict__,
-                    "raw_maps": {
-                        **params.raw_maps,
-                        "inclination": inclination_map,
-                    },
-                }
-            )
+    return ComputationResult(
+        **{
+            **params.__dict__,
+            "raw_maps": {
+                **params.raw_maps,
+                "inclination": inclination_map,
+            },
+        }
+    )
 
 
 def make_raw_color_maps(
