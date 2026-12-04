@@ -425,7 +425,6 @@ def as_QuartzWedgeNormalization(param: QuartzWedgeNormalizationState) -> QuartzW
 class TiltImageInfoState:
     def __init__(self) -> None:
         self.estimate_inclination_by: State[Literal['thickness', 'max R']] = State('max R')
-        self.theta_thin_section: State[float] = State(10.0)
         self.frame_num: State[int] = State(20)
         self.image0_path: State[Optional[str]] = State(None)
         self.tilt_image0_path: State[Optional[str]] = State(None)
@@ -465,7 +464,6 @@ class OpticalParametersState:
     def __init__(self) -> None:
         self.no: State[float] = State(1.544)
         self.ne: State[float] = State(1.553)
-        self.tilt_deg: State[float] = State(4.0)
         self.max_R: State[Optional[float]] = State(None)
         self.thickness: State[float] = State(0.03)
         self.xpl_retardation_color_chart_used: State[Optional[RGBPicture]] = State(None)
@@ -629,3 +627,5 @@ def as_ComputationResult(param: ComputationResultState) -> ComputationResult:
             raise ValueError("unexpected type occurred in ComputationResultState")
 
     return ComputationResult(**res_dict)
+
+

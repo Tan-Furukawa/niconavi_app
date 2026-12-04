@@ -84,17 +84,14 @@ def ransac_plane_fitting_2d(
     distance_threshold: float = 5.0,
     min_inlier_ratio: float = 0.5,
     random_state: int = 42,
-) -> tuple[D2FloatArray, float, float]:
+) -> tuple[D2FloatArray, float]:
     """
     scikit-learn を使わずに RANSAC によるロバストな平面フィッティングを行う。
     入力画像の (x, y) 座標と画素値 z について、
     z = a*x + b*y + c の形の平面を推定する。
 
-    さらに、推定された平面を「最も急に登る方向」のベクトルについて、
-    - その x–y 平面への射影が x 軸となす角 (ラジアン)
-    - そのベクトルが x–y 平面となす角 (ラジアン)
-
-    を計算し、まとめて返す。
+    さらに、推定された平面を「最も急に登る方向」のベクトルの
+    x–y 平面への射影が x 軸となす角 (ラジアン) を計算して併せて返す。
 
     Parameters
     ----------
@@ -116,8 +113,12 @@ def ransac_plane_fitting_2d(
         フィッティングされた平面 z を 2次元配列にしたもの (浮動小数)
     angle_with_x_axis : float
         「平面を最も登る方向」ベクトルの x–y 平面への射影が x 軸となす角 (ラジアン, arctan2)
-    angle_with_xy_plane : float
-        「平面を最も登る方向」ベクトルが x–y 平面となす角 (ラジアン)
+
+    注: 以前はここで「登り角」arctan(sqrt(a^2+b^2)) も返していたが撤去した。
+    a, b は「200 px に縮小した index 画像上の 1 px あたりのフレーム番号」の
+    勾配なので、この値は物理的な傾斜角ではなく、z ステップ幅・画素寸法・
+    縮小率に依存する次元の合わない量で、呼び出し側は全て捨てていた。
+    傾斜角は orientation_geometry.E_DOWN_TILT_DEG が唯一の基準。
     """
 
     # np.random.choice(..., replace=False) を使う旧実装はプールサイズ全体の
@@ -205,16 +206,7 @@ def ransac_plane_fitting_2d(
     #   → x軸となす角 = atan2(b, a)
     angle_with_x_axis = np.arctan2(b, a)
 
-    #   ベクトルが x–y 平面となす角 = arctan( z成分 / xy成分 )
-    #   ただし z成分 = a^2 + b^2,  xy成分 = sqrt(a^2 + b^2)
-    #   → = arctan( sqrt(a^2 + b^2) )
-    xy_magnitude = np.sqrt(a**2 + b**2)
-    z_component = a**2 + b**2
-    angle_with_xy_plane = (
-        np.arctan(z_component / xy_magnitude) if xy_magnitude != 0 else 0.0
-    )
-
-    return fitted_image, angle_with_x_axis, angle_with_xy_plane
+    return fitted_image, angle_with_x_axis
 
 
 def display_indexed_image(
@@ -307,7 +299,7 @@ def linear_transform_image(
 def focus_stack(
     img_list: list[RGBPicture],
     index_denoise_ksize: int = 5,
-) -> tuple[RGBPicture, D2IntArray, float, float]:
+) -> tuple[RGBPicture, D2IntArray, float]:
 
     div_n = len(img_list)
     if len(img_list) > 255:
@@ -316,7 +308,7 @@ def focus_stack(
     sharpness_stack = compute_sharpness_stack(img_list)
     index_mat = cast(D2IntArray, np.argmax(sharpness_stack, axis=0).astype(np.uint8))
 
-    # 傾いた焦点面の向き(azimuth/tilt角)を推定するためだけにRANSACで
+    # 傾いた焦点面の登り方位を推定するためだけにRANSACで
     # ロバストな平面をフィットする。試料面はテクスチャの少ない領域では
     # per-pixel argmaxがノイズに弱いため、フィット自体は大きくスムージング
     # ＆ダウンサンプルした index_mat で行う。
@@ -324,7 +316,7 @@ def focus_stack(
     _index_mat = median_filter(_index_mat, 21)
     _index_mat = resize_img(_index_mat, 200)
 
-    _, angle_with_x, angle_with_xy = ransac_plane_fitting_2d(
+    _, angle_with_x = ransac_plane_fitting_2d(
         cast(D2FloatArray, _index_mat.astype(np.float64))
     )
 
@@ -345,7 +337,6 @@ def focus_stack(
         cast(RGBPicture, stacked_img),
         index,
         angle_with_x,
-        angle_with_xy,
     )
 
 
@@ -513,7 +504,7 @@ def get_modified_image_from_tilt_image(
 
     # print(horizontal_img_list.shape)
     # print(tilt_img_list[0].shape)
-    im_stacked, im_index, phi, theta0 = focus_stack(tilt_img_list)
+    im_stacked, im_index, phi = focus_stack(tilt_img_list)
     mask = np.ones_like(im_stacked)
 
     t_im_stacked = transform_stacked_image(im_stacked, phi, theta)
@@ -634,10 +625,8 @@ def estimate_tilted_image(
     N = 1000
     rim = resize_array(im[0], N)
 
-    mod_tilt_img, focused_index, mask, azimuth_thin_section = (
-        get_modified_image_from_tilt_image(
-            rim, list(map(lambda x: resize_img(x, N), im_tilt)), theta
-        )
+    mod_tilt_img, focused_index, mask, _ = get_modified_image_from_tilt_image(
+        rim, list(map(lambda x: resize_img(x, N), im_tilt)), theta
     )
 
     mod_tilt_img = normalize_by_gray_scale(rim, mod_tilt_img, mask)
@@ -686,7 +675,6 @@ def estimate_tilted_image(
         focused_tilted_image=focused_tilted_image,
         focused_index=r_focused_index,
         image_mask=(r_mask == 1),
-        azimuth_thin_section=azimuth_thin_section,
         color_change=make_tilt_color_change_image(
             before=original_image, after=focused_tilted_image
         ),

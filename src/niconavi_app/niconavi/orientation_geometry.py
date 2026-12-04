@@ -13,8 +13,12 @@ import numpy as np
 
 from niconavi_app.niconavi.color_correction import fold_axis_to_upper_hemisphere
 
-# E-down stage tilt used to resolve the Theta<90/Theta>90 branch (deg).
-E_DOWN_TILT_DEG = 10.0
+# The physical stage tilt of the tilted captures (deg), and the SINGLE source
+# of truth for it in this package. It drives both the optical prediction used
+# to resolve the Theta<90/Theta>90 branch and the geometric foreshortening
+# correction in tilt_registration, which must describe the same tilt. Do not
+# add a second tilt constant: derive from this one or pass it explicitly.
+E_DOWN_TILT_DEG = 4.0
 
 
 def orientation_to_display_vectors(

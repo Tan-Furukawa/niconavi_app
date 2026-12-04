@@ -329,7 +329,6 @@ class TiltImageResult(TypedDict):
     focused_tilted_image: RGBPicture
     focused_index: D2IntArray
     image_mask: D2BoolArray
-    azimuth_thin_section: float
     # Signed RGB color change from tilting: original(tilt) - original(before
     # tilt), gray-centered for display (clip((after/255 - before/255)*3 + 0.5,
     # 0, 1) * 255). Absent on results built before this field existed.
@@ -342,7 +341,6 @@ class TiltImageInfo:
     def __init__(
         self,
         estimate_inclination_by: Literal["thickness", "max R"] = "max R",
-        theta_thin_section: float = 10.0,
         frame_num: int = 20,
         image0_path: Optional[str] = None,
         tilt_image0_path: Optional[str] = None,
@@ -356,7 +354,6 @@ class TiltImageInfo:
         tilt_image45: Optional[TiltImageResult] = None,
     ) -> None:
         self.estimate_inclination_by = estimate_inclination_by
-        self.theta_thin_section = theta_thin_section
         self.frame_num = frame_num
         self.image0_path = image0_path
         self.tilt_image0_path = tilt_image0_path
@@ -389,14 +386,12 @@ class OpticalParameters:
         self,
         no: float = 1.544,
         ne: float = 1.553,
-        tilt_deg: float = 4.0,
         max_R: Optional[float] = None,
         thickness: float = 0.03,
         xpl_retardation_color_chart_used: Optional[RGBPicture] = None,
     ) -> None:
         self.no = no
         self.ne = ne
-        self.tilt_deg = tilt_deg
         self.max_R = max_R
         self.thickness = thickness
         self.xpl_retardation_color_chart_used = xpl_retardation_color_chart_used
