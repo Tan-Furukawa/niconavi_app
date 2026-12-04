@@ -24,15 +24,7 @@ def test_transform_stacked_image():
     # TODO: tilt_image.py のテストを実装
     assert False, "テストが未実装です"
 
-def test_align_image_by_phase_correlation():
-    # TODO: tilt_image.py のテストを実装
-    assert False, "テストが未実装です"
-
 def test_compare_images():
-    # TODO: tilt_image.py のテストを実装
-    assert False, "テストが未実装です"
-
-def test_get_modified_image_from_tilt_image():
     # TODO: tilt_image.py のテストを実装
     assert False, "テストが未実装です"
 
@@ -41,10 +33,6 @@ def test_max_circ_mask_image():
     assert False, "テストが未実装です"
 
 def test_crop_center():
-    # TODO: tilt_image.py のテストを実装
-    assert False, "テストが未実装です"
-
-def test_estimate_tilted_image():
     # TODO: tilt_image.py のテストを実装
     assert False, "テストが未実装です"
 

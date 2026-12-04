@@ -11,9 +11,6 @@ from niconavi_app.niconavi.tools.type import is_not_tuple_none
 from niconavi_app.niconavi.tools.grain_plot import detect_boundaries
 from niconavi_app.niconavi.optics.uniaxial_plate import get_retardation_color_chart_with_nd_filter
 from niconavi_app.niconavi.optics.tools import normalize_axes
-from niconavi_app.niconavi.tilt_image import (
-    estimate_tilted_image,
-)
 from niconavi_app.niconavi.tilt_registration import (
     estimate_tilt_image_result_poc,
 )
